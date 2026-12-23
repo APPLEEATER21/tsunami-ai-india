@@ -1,0 +1,24 @@
+name: Keep awake
+
+# Pings the free Render web service so it does not sleep after 15 minutes of
+# inactivity. Scheduled workflows run on the default branch. GitHub disables
+# schedules in repos with no activity for 60 days (it emails the owner; any
+# push to the repo re-enables it, or run this workflow manually from Actions).
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping health endpoint
+        run: |
+          curl --silent --show-error --location \
+            --max-time 90 --retry 2 --retry-all-errors --retry-delay 10 \
+            --output /dev/null --write-out "health HTTP %{http_code} in %{time_total}s\n" \
+            https://tsunami-ai-india.onrender.com/health || true

@@ -159,15 +159,18 @@ Render deploys the new commit automatically. Watch progress in Render → **Logs
 
 Render Dashboard → **`tsunami-ai-india`** → **Logs** shows app output (`[model] loaded ...`, `Background scheduler started ...`, request lines). **Manual Deploy → Restart service** reboots it. If you changed code/config, push or save env vars instead.
 
-### Optional: keep it awake with UptimeRobot (free)
+### Optional: keep it awake (already wired, nothing to sign up for)
 
-Render free web services sleep after 15 minutes without inbound traffic. A free uptime monitor keeps it warm:
+Render free web services sleep after 15 minutes without inbound traffic. This repo includes `.github/workflows/keepalive.yml`, a GitHub Actions schedule that requests `/health` every 5 minutes (and can be run manually from the repo's **Actions** tab → **Keep awake** → **Run workflow**).
 
-1. Sign up at https://uptimerobot.com (free plan).
-2. **Add New Monitor** → type **HTTPS**, friendly name `TsunamiAI India`, URL `https://YOUR-APP.onrender.com/health`, interval **5 minutes**.
-3. Save. The first request wakes Render; subsequent pings keep it running and keep the scheduler fetching feeds.
+- It needs no accounts, keys or configuration: GitHub Actions are free for public repositories, and the workflow only reads the public `/health` endpoint.
+- GitHub disables scheduled workflows after 60 days with no repository activity (it emails you; any push re-enables it, or open **Actions → Keep awake → Run workflow**).
+- To turn it off, delete `.github/workflows/keepalive.yml` (or disable it in **Actions**), commit and push.
+- A single always-on free service uses about 744 of Render's 750 free instance hours in a 31-day month. Do not add a second always-on free service to the same Render workspace without checking usage.
 
-A single always-on free service stays within Render’s 750 free instance hours per month (24 × 31 = 744 hours). You can skip this if you do not mind the ~1-minute cold start.
+Prefer an external monitor? A free https://uptimerobot.com account works too: **Add New Monitor** → type **HTTPS**, URL `https://YOUR-APP.onrender.com/health`, interval **5 minutes**.
+
+You can skip all of this if you do not mind the ~1-minute cold start on the first visit.
 
 ### Optional: free custom domain
 
@@ -196,7 +199,8 @@ Avoid Freenom and similar “free TLD” sites.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Render shows **Live** but first page load hangs ~1 min | Free service was asleep | Normal. Wait; optionally set up UptimeRobot. |
+| Render shows **Live** but first page load hangs ~1 min | Free service was asleep | Normal. Wait; the included **Keep awake** workflow or UptimeRobot prevents this. |
+| Home/monitor show **0 live events**, “Waiting for the first scheduler scan”, yet `/monitor` Activity log shows successful scans | Render's default `GUNICORN_CMD_ARGS` includes `--preload`, so the scheduler thread runs in gunicorn's master process and the web worker never sees its in-memory feed cache | Keep the `GUNICORN_CMD_ARGS: --access-logfile -` override from `render.yaml` (no `--preload`). If you changed the start command manually, remove `--preload` and set this env var in Render → Environment. |
 | Deploy log: `No matching distribution found` / build failed | requirements or network hiccup | Click **Manual Deploy → Deploy latest commit** to rebuild. Requirements are pinned to tested versions with Linux wheels. |
 | App crashes on boot mentioning `psycopg2` or connection refused | Wrong/expired `DATABASE_URL`, or Neon project paused | In Neon, copy a fresh connection string (`postgresql://...`, include `?sslmode=require`), paste into Render → Environment → `DATABASE_URL`, Save. Or remove `DATABASE_URL` to fall back to SQLite. |
 | `/admin` says “Too many attempts” or returns 429 | Login/action rate limit (10 attempts per 5 min) | Wait 5 minutes or **Restart service** in Render. |
