@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Admin sign-in - TsunamiAI India{% endblock %}
+{% block description %}Restricted operator access to the TsunamiAI India admin dashboard.{% endblock %}
+{% block page_key %}login{% endblock %}
+{% block surface %}watch{% endblock %}
+{% block theme_color %}#061719{% endblock %}
+
+{% block content %}
+<div class="page-body">
+  <div class="wrap login-shell">
+    <div class="panel login-card">
+      <div class="panel-head">
+        <span class="panel-title">Restricted access</span>
+        <span class="panel-meta">Operators only</span>
+      </div>
+      <div class="login-card-body">
+        <h1>Admin sign-in.</h1>
+        <p>The dashboard can sync feeds, verify outcomes and retrain the model. Use the operator credentials configured on this server.</p>
+
+        {% if error %}
+        <div class="notice notice--error" role="alert"><strong>Sign-in failed.</strong> {{ error }}</div>
+        {% endif %}
+
+        <form class="form" method="post" data-submit-once>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field">
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <button class="btn btn--primary btn--block" type="submit" data-working="Signing in...">Sign in</button>
+          <p class="form-note">Sessions are short-lived and the dashboard response is marked no-store. Sign-in attempts are rate limited.</p>
+        </form>
+
+        <p class="login-back"><a href="{{ url_for('index') }}">Back to the public site</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

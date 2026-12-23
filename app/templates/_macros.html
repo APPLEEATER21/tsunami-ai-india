@@ -1,0 +1,37 @@
+{% macro risk_badge(level) -%}
+<span class="badge badge--{{ (level or 'low')|lower }}">{{ level or 'LOW' }}</span>
+{%- endmacro %}
+
+{% macro outcome_pill(outcome) -%}
+{% if outcome is none %}
+<span class="pill pill--pending"><span class="dot"></span>Pending</span>
+{% elif outcome == 1 %}
+<span class="pill pill--alert"><span class="dot"></span>Tsunami</span>
+{% else %}
+<span class="pill pill--ok"><span class="dot"></span>No tsunami</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro retrained_pill(value) -%}
+{% if value %}
+<span class="pill pill--ok"><span class="dot"></span>Trained</span>
+{% else %}
+<span class="pill pill--muted"><span class="dot"></span>Not trained</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro stat(label, value, note='') -%}
+<div class="stat">
+  <span class="stat-label">{{ label }}</span>
+  <span class="stat-value">{{ value }}</span>
+  {% if note %}<span class="stat-note">{{ note }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro metric_row(label, value, width) -%}
+<div class="metric-row">
+  <span>{{ label }}</span>
+  <div class="metric-bar" style="--v: {{ width }}%" role="img" aria-label="{{ label }} {{ value }}"><i></i></div>
+  <b>{{ value }}</b>
+</div>
+{%- endmacro %}

@@ -1,0 +1,455 @@
+{% extends "base.html" %}
+{% from "_macros.html" import risk_badge, metric_row %}
+{% block title %}TsunamiAI India - live tsunami risk for the Indian coast{% endblock %}
+{% block description %}Four live seismic feeds, a calibrated tsunami model, and a public record of verified outcomes for the Indian coastline.{% endblock %}
+{% block og_title %}TsunamiAI India - live tsunami risk for the Indian coast{% endblock %}
+{% block og_description %}Four live seismic feeds, a calibrated tsunami model, and a public record of verified outcomes for the Indian coastline.{% endblock %}
+{% block page_key %}home{% endblock %}
+
+{% block content %}
+{% set latest = scored[0] if scored else none %}
+{% set prob = (latest.risk.probability * 100) if latest and latest.risk else 0 %}
+{% set threshold = (metrics.threshold * 100) %}
+
+<section class="hero" data-enter>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot"></span> Indian Ocean watch &middot; research prototype</p>
+      <h1>Tsunami early warning for India's coast.</h1>
+      <p class="lede">Four seismic networks, fused every five minutes. A calibrated model scores each event against the coast, then checks itself against what actually happened.</p>
+      <div class="hero-actions">
+        <a class="btn btn--primary" href="{{ url_for('dashboard') }}">Open live monitor</a>
+        <a class="btn btn--ghost" href="{{ url_for('predict') }}">Test an event</a>
+      </div>
+      <dl class="hero-facts">
+        <div>
+          <dt>Held-out F1</dt>
+          <dd>{{ (metrics.f1 * 100)|round(1) }}%</dd>
+        </div>
+        <div>
+          <dt>Decision threshold</dt>
+          <dd>{{ threshold|round(0)|int }}%</dd>
+        </div>
+        <div>
+          <dt>Networks fused</dt>
+          <dd>4</dd>
+        </div>
+      </dl>
+    </div>
+
+    <aside class="watch-panel" data-surface="watch" aria-label="Latest scored seismic event">
+      <div class="watch-head">
+        <span class="panel-title">Live watch / Indian Ocean</span>
+        <span class="live-note">{% if live_age is not none %}Synced {{ live_age|ago }}{% else %}Waiting for first sync{% endif %}</span>
+      </div>
+
+      {% if latest and latest.risk %}
+      <div class="watch-event">
+        <p class="watch-place">{{ latest.place or 'Unnamed event' }}</p>
+        <p class="watch-meta">M{{ latest.mag }} &middot; {{ latest.depth_km }} km deep &middot; {{ latest.time_ms|epoch }}</p>
+        <div class="watch-prob">
+          <span class="prob-value">{{ prob|round(1) }}<span class="prob-unit">%</span></span>
+          {{ risk_badge(latest.risk.risk_level) }}
+        </div>
+        <div class="meter" style="--p: {{ prob|round(1) }}%; --t: {{ threshold|round(1) }}%;" role="img" aria-label="Tsunami probability {{ prob|round(1) }} percent; decision threshold {{ threshold|round(0)|int }} percent">
+          <span class="meter-fill"></span>
+          <span class="meter-tick"></span>
+        </div>
+        <div class="meter-labels" style="--t: {{ threshold|round(1) }}%;">
+          <span>0</span>
+          <span class="is-threshold">threshold {{ threshold|round(0)|int }}%</span>
+          <span>100</span>
+        </div>
+      </div>
+      {% else %}
+      <div class="watch-empty">
+        <strong>Waiting for the first source sync.</strong>
+        The scheduler fuses USGS, EMSC, GDACS, and NOAA every five minutes.
+      </div>
+      {% endif %}
+
+      <div class="watch-foot">
+        <span><span class="dot"></span> USGS</span>
+        <span><span class="dot"></span> EMSC</span>
+        <span><span class="dot"></span> GDACS</span>
+        <span><span class="dot"></span> NOAA</span>
+      </div>
+
+      <div class="watch-trace" aria-hidden="true">
+        <svg viewBox="0 0 600 60" preserveAspectRatio="none" focusable="false">
+          <path class="trace-ghost" d="M0 38 C60 30 90 44 150 38 S240 32 300 38 S420 44 480 38 S560 33 600 38"/>
+          <path class="trace-path" pathLength="1" d="M0 38 L24 38 L34 36 L42 39 L50 15 L56 54 L62 30 L70 42 L96 38 L130 39 L150 37 L158 40 L166 26 L172 46 L180 34 L210 38 L250 39 L300 38 L330 40 L338 32 L344 44 L352 37 L380 38 L420 39 L470 38 L500 40 L508 20 L514 52 L520 31 L528 43 L560 38 L600 38"/>
+        </svg>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="section" id="live">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>The whole ocean, one scored stream.</h2>
+      <p class="section-copy">Every earthquake in the region is deduplicated across four feeds, scored once, and plotted against the coastal zones this system watches. Last sync: {% if live_age is not none %}{{ live_age|ago }}{% else %}in progress{% endif %}.</p>
+    </div>
+
+    <div class="live-grid">
+      <div class="panel map-panel">
+        <div class="panel-head">
+          <span class="panel-title">Regional risk map</span>
+          <span class="panel-meta">{{ scored|length }} events shown</span>
+        </div>
+        <div class="map-stage">
+          <div id="map" class="map" role="region" aria-label="Map of recent earthquakes and Indian coastal risk zones"></div>
+          <div class="map-legend">
+            <span class="legend-high"><i></i>Tsunami flagged</span>
+            <span class="legend-low"><i></i>Below threshold</span>
+            <span class="legend-zone"><i></i>Coastal risk zone</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="panel event-rail" aria-label="Latest scored events">
+        <div class="panel-head">
+          <span class="panel-title">Latest scored</span>
+          <span class="panel-meta">{{ high|length }} high-risk</span>
+        </div>
+        <div class="event-list">
+          {% for s in scored[:6] %}
+          <a class="event-item" href="{{ url_for('dashboard') }}">
+            <span class="event-mag">{{ s.mag }}</span>
+            <span>
+              <span class="event-place">{{ s.place or 'Unnamed event' }}</span>
+              <span class="event-sub">{{ s.depth_km }} km deep &middot; {{ s.time_ms|epoch }}</span>
+            </span>
+            <span class="event-prob">{{ (s.risk.probability * 100)|round(1) }}%{{ risk_badge(s.risk.risk_level) }}</span>
+          </a>
+          {% else %}
+          <div class="empty-state">
+            <strong>No scored events yet.</strong>
+            The first source sync will fill this rail.
+          </div>
+          {% endfor %}
+        </div>
+        <div class="rail-foot">
+          <a class="link-arrow" href="{{ url_for('dashboard') }}">Open the full monitor <span aria-hidden="true">&rarr;</span></a>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="loop">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>A warning is a loop, not a guess.</h2>
+      <p class="section-copy">The system does four things in public: it ingests, it fuses, it scores, and it checks itself. Every stage leaves a record.</p>
+    </div>
+
+    <div class="loop">
+      <div class="loop-step">
+        <div class="loop-top">
+          <span class="loop-index">Ingest</span>
+          <svg class="loop-glyph" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="14" cy="20" r="2" fill="currentColor" stroke="none"/>
+            <path d="M9.8 16.4a6 6 0 0 1 8.4 0"/>
+            <path d="M6.2 12.6a11 11 0 0 1 15.6 0"/>
+          </svg>
+        </div>
+        <h3>Four feeds, one stream</h3>
+        <p>USGS, EMSC, GDACS, and NOAA tsunami.gov are fetched every five minutes.</p>
+        <span class="loop-chip"><span class="dot"></span>{{ region.name }}</span>
+      </div>
+      <div class="loop-step">
+        <div class="loop-top">
+          <span class="loop-index">Fuse</span>
+          <svg class="loop-glyph" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 7h5c4 0 5 7 9 7h6M4 21h5c4 0 5-7 9-7"/>
+            <circle cx="22.5" cy="14" r="1.6" fill="currentColor" stroke="none"/>
+          </svg>
+        </div>
+        <h3>Duplicates collapse</h3>
+        <p>Near-identical events are merged before scoring, so one earthquake is not counted four times.</p>
+        <span class="loop-chip"><span class="dot"></span>{{ scored|length }} events in cache</span>
+      </div>
+      <div class="loop-step">
+        <div class="loop-top">
+          <span class="loop-index">Score</span>
+          <svg class="loop-glyph" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M5 20a9 9 0 0 1 18 0"/>
+            <path d="M14 20l4.6-5.8"/>
+            <circle cx="14" cy="20" r="1.6" fill="currentColor" stroke="none"/>
+            <path d="M7 24h14"/>
+          </svg>
+        </div>
+        <h3>Probability against the coast</h3>
+        <p>A calibrated ensemble estimates tsunami probability and assigns a risk level.</p>
+        <span class="loop-chip"><span class="dot"></span>{{ threshold|round(0)|int }}% threshold</span>
+      </div>
+      <div class="loop-step">
+        <div class="loop-top">
+          <span class="loop-index">Verify</span>
+          <svg class="loop-glyph" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M22 14a8 8 0 0 1-13.7 5.6M6 14a8 8 0 0 1 13.7-5.6"/>
+            <path d="M19.7 4.9v3.5h-3.5M8.3 23.1v-3.5h3.5"/>
+          </svg>
+        </div>
+        <h3>Then retrain on the result</h3>
+        <p>Outcomes are checked after 24 hours; verified feedback retrains the model hourly.</p>
+        <span class="loop-chip"><span class="dot"></span>{{ stats.untrained }} awaiting retrain</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="record">
+  <div class="wrap record-grid">
+    <div class="record-statement">
+      <h2>The public record counts its mistakes.</h2>
+      <p>False alarms and missed tsunamis are counted, shown, and fed back into training. The offline evaluation is the stable reference; the live record is deliberately small and volatile.</p>
+      <a class="link-arrow" href="{{ url_for('performance') }}">Read the full performance record <span aria-hidden="true">&rarr;</span></a>
+    </div>
+
+    <div class="record-side">
+      <div class="panel record-card">
+        <div class="record-card-head">
+          <h3>Offline evaluation</h3>
+          <span>{{ metrics.n_test|comma }} held-out events</span>
+        </div>
+        <div class="metric-list">
+          {{ metric_row('Precision', (metrics.precision * 100)|round(1) ~ '%', (metrics.precision * 100)|round(1)) }}
+          {{ metric_row('Recall', (metrics.recall * 100)|round(1) ~ '%', (metrics.recall * 100)|round(1)) }}
+          {{ metric_row('F1', (metrics.f1 * 100)|round(1) ~ '%', (metrics.f1 * 100)|round(1)) }}
+          {{ metric_row('ROC-AUC', (metrics.roc_auc * 100)|round(1) ~ '%', (metrics.roc_auc * 100)|round(1)) }}
+        </div>
+        <p class="record-note">Calibrated soft-voting ensemble at a {{ threshold|round(0)|int }}% decision threshold. Accuracy {{ (metrics.accuracy * 100)|round(1) }}% hides the recall gap; the F1 and recall rows are the honest read.</p>
+      </div>
+
+      <div class="panel record-card">
+        <div class="record-card-head">
+          <h3>Live verified outcomes</h3>
+          <span>{{ stats.verified }} verified</span>
+        </div>
+        <div class="matrix">
+          <div class="matrix-cell matrix-cell--tp">
+            <div class="matrix-head">
+              <span class="matrix-label">True positive</span>
+              <svg class="matrix-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8.5"/>
+                <path d="M8 12.2l2.8 2.8 5.4-5.8"/>
+              </svg>
+            </div>
+            <strong>{{ stats.tp }}</strong>
+            <small>Flagged, tsunami confirmed</small>
+          </div>
+          <div class="matrix-cell matrix-cell--fp">
+            <div class="matrix-head">
+              <span class="matrix-label">False alarm</span>
+              <svg class="matrix-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M12 4.5l8 14.5H4L12 4.5Z"/>
+                <path d="M12 10v3.8"/>
+                <circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/>
+              </svg>
+            </div>
+            <strong>{{ stats.fp }}</strong>
+            <small>Flagged, no tsunami</small>
+          </div>
+          <div class="matrix-cell matrix-cell--fn">
+            <div class="matrix-head">
+              <span class="matrix-label">Missed</span>
+              <svg class="matrix-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8.5" stroke-dasharray="2.8 3"/>
+                <path d="M9 9l6 6M15 9l-6 6"/>
+              </svg>
+            </div>
+            <strong>{{ stats.fn }}</strong>
+            <small>Not flagged, tsunami occurred</small>
+          </div>
+          <div class="matrix-cell matrix-cell--tn">
+            <div class="matrix-head">
+              <span class="matrix-label">True negative</span>
+              <svg class="matrix-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M3.5 9.5c2.8-2.6 5.6-2.6 8.4 0s5.6 2.6 8.6 0M3.5 15.5c2.8-2.6 5.6-2.6 8.4 0s5.6 2.6 8.6 0"/>
+              </svg>
+            </div>
+            <strong>{{ stats.tn }}</strong>
+            <small>Not flagged, no tsunami</small>
+          </div>
+        </div>
+        <p class="record-note">{% if stats.verified == 0 %}No verified outcomes yet. The matrix fills as predictions age past 24 hours or are reviewed in the admin dashboard.{% else %}Counts come from stored predictions and their verified outcomes, not from the offline test set.{% endif %}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="coast">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Eleven risk zones, one coastline.</h2>
+      <p class="section-copy">Risk zones bridge a point on the map and a stretch of coast people live on. Every scored event is measured against these centers and radii.</p>
+    </div>
+
+    <div class="coast-layout">
+      <aside class="coast-plot" aria-label="Risk zone centers plotted by latitude and longitude">
+        <div class="coast-plot-head">
+          <span class="panel-title">Zone centers</span>
+          <span class="panel-meta">Lat / lon</span>
+        </div>
+        <svg class="coast-svg" viewBox="0 0 260 300" role="img" aria-label="Chart of {{ zones|length }} Indian coastal risk zones by latitude and longitude, with circles sized by radius">
+          <g aria-hidden="true">
+            <line class="coast-grid-line" x1="36" y1="231" x2="252" y2="231"/>
+            <line class="coast-grid-line" x1="36" y1="153.5" x2="252" y2="153.5"/>
+            <line class="coast-grid-line" x1="36" y1="76" x2="252" y2="76"/>
+            <line class="coast-grid-line" x1="62.3" y1="14" x2="62.3" y2="266"/>
+            <line class="coast-grid-line" x1="136.6" y1="14" x2="136.6" y2="266"/>
+            <line class="coast-grid-line" x1="210.9" y1="14" x2="210.9" y2="266"/>
+            <polyline class="coast-shore" points="58.6,45 83.1,91.5 90.5,148.9 95.7,176.8 108.3,231 118,260.4 138.8,183 147.7,130.3 181.1,79.1 203.4,51.2"/>
+            <text class="coast-label" x="4" y="236">10°</text>
+            <text class="coast-label" x="4" y="158.5">15°</text>
+            <text class="coast-label" x="4" y="81">20°</text>
+            <text class="coast-label" x="62.3" y="288" text-anchor="middle">70°</text>
+            <text class="coast-label" x="136.6" y="288" text-anchor="middle">80°</text>
+            <text class="coast-label" x="210.9" y="288" text-anchor="middle">90°</text>
+          </g>
+          {% for z in zones %}
+          {% set zx = 40 + (z.lon - 67) * 208 / 28 %}
+          {% set zy = 14 + (24 - z.lat) * 248 / 16 %}
+          <circle class="coast-ring" cx="{{ zx|round(1) }}" cy="{{ zy|round(1) }}" r="{{ (z.radius * 0.085)|round(1) }}"/>
+          <circle class="coast-dot" cx="{{ zx|round(1) }}" cy="{{ zy|round(1) }}" r="3.4"/>
+          {% endfor %}
+        </svg>
+      </aside>
+
+      <div class="zone-grid">
+        {% for z in zones %}
+        <div class="zone-item">
+          <span class="zone-ring" aria-hidden="true"></span>
+          <div>
+            <span class="zone-name">{{ z.name }}</span>
+            <span class="zone-meta">{{ z.lat }}, {{ z.lon }} &middot; {{ z.radius }} km radius</span>
+          </div>
+        </div>
+        {% endfor %}
+        <div class="zone-summary">
+          <div>
+            <strong>All {{ zones|length }} zones</strong>
+            <span>Open the zone map for centers, radii, and the coast each one covers.</span>
+          </div>
+          <a class="link-arrow" href="{{ url_for('zones') }}">View risk zones <span aria-hidden="true">&rarr;</span></a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section--tight" id="start">
+  <div class="wrap start-grid">
+    <div class="section-head section-head--plain">
+      <h2>Watch the next event with us.</h2>
+      <p class="section-copy">Open the live monitor for the full feed, or test a scenario against the current model. This prototype is not an official warning service.</p>
+      <div class="hero-actions">
+        <a class="btn btn--primary" href="{{ url_for('monitor') }}">Open the real-time monitor</a>
+        <a class="btn btn--ghost" href="{{ url_for('performance') }}">Read the record</a>
+      </div>
+    </div>
+
+    <aside class="panel start-panel" aria-label="Official warning channels and live system status">
+      <div class="panel-head">
+        <span class="panel-title">Official warning channels</span>
+        <span class="live-note">Not an official service</span>
+      </div>
+      <ul class="official-list">
+        <li>
+          <a href="https://www.incois.gov.in/" target="_blank" rel="noopener noreferrer">
+            <span>
+              <strong>INCOIS</strong>
+              <small>Indian Tsunami Early Warning Centre</small>
+            </span>
+            <span class="official-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+        </li>
+        <li>
+          <a href="https://mausam.imd.gov.in/" target="_blank" rel="noopener noreferrer">
+            <span>
+              <strong>IMD</strong>
+              <small>India Meteorological Department</small>
+            </span>
+            <span class="official-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+        </li>
+        <li>
+          <a href="https://ndma.gov.in/" target="_blank" rel="noopener noreferrer">
+            <span>
+              <strong>NDMA</strong>
+              <small>National Disaster Management Authority</small>
+            </span>
+            <span class="official-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+        </li>
+      </ul>
+      <dl class="start-status">
+        <div>
+          <dt>Events cached</dt>
+          <dd>{{ scored|length }}</dd>
+        </div>
+        <div>
+          <dt>Verified</dt>
+          <dd>{{ stats.verified }}</dd>
+        </div>
+        <div>
+          <dt>Held-out F1</dt>
+          <dd>{{ (metrics.f1 * 100)|round(1) }}%</dd>
+        </div>
+      </dl>
+    </aside>
+  </div>
+</section>
+{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var scored = {{ scored|tojson }};
+  var zones = {{ zones|tojson }};
+
+  window.tsMapReady("map", function (L, el) {
+    var map = L.map(el, { scrollWheelZoom: false }).setView([15, 82], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    zones.forEach(function (zone) {
+      L.circle([zone.lat, zone.lon], {
+        radius: zone.radius * 1000,
+        color: "#2c6f61",
+        weight: 1,
+        opacity: 0.5,
+        fillColor: "#2c6f61",
+        fillOpacity: 0.06
+      }).addTo(map).bindPopup(window.tsMapPopup(zone.name));
+    });
+
+    scored.forEach(function (event) {
+      var risk = event.risk || {};
+      var color = risk.label ? "#c2451f" : "#2c6f61";
+      L.circleMarker([event.lat, event.lon], {
+        radius: 3 + (event.mag || 4),
+        color: color,
+        weight: 1.5,
+        fillColor: color,
+        fillOpacity: 0.7
+      }).addTo(map).bindPopup(window.tsMapPopup(
+        (event.place || "Unknown") + " - M" + event.mag + " - " + (risk.risk_level || "")
+      ));
+    });
+
+    return map;
+  });
+})();
+</script>
+{% endblock %}

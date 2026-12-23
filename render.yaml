@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: tsunami-ai-india
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 1 --threads 4 --timeout 120 --bind 0.0.0.0:$PORT app.app:app
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: FORCE_HTTPS
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      # Create once with: python scripts/hash_password.py
+      # Paste the printed value when Render asks during Blueprint setup.
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      # Optional: paste a free Neon PostgreSQL URL (postgresql://...).
+      # Leave blank to use SQLite (works, but data resets when Render restarts).
+      - key: DATABASE_URL
+        sync: false

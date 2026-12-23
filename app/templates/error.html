@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} - TsunamiAI India{% endblock %}
+{% block description %}Error {{ code }} from TsunamiAI India.{% endblock %}
+{% block page_key %}error{% endblock %}
+
+{% block content %}
+<div class="page-body">
+  <div class="wrap error-shell">
+    <div>
+      <p class="error-code">{{ code }}</p>
+      <p class="error-message">{{ message }}</p>
+      <div class="error-actions">
+        <a class="btn btn--primary" href="{{ url_for('index') }}">Back to home</a>
+        <a class="btn btn--ghost" href="{{ url_for('dashboard') }}">Open live map</a>
+      </div>
+      <p class="record-note" style="margin-top: 22px;">If this was a form submission, the security token may have expired. Reload the page and try again.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

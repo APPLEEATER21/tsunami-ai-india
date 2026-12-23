@@ -1,0 +1,10 @@
+{
+  "owner": {
+    "username": "YOUR_GITHUB_USERNAME",
+    "email": "YOUR_EMAIL"
+  },
+  "record": {
+    "CNAME": "YOUR-APP.onrender.com"
+  },
+  "proxied": false
+}

@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+{% from "_macros.html" import risk_badge, outcome_pill, retrained_pill %}
+{% block title %}Admin - TsunamiAI India{% endblock %}
+{% block description %}Operator dashboard for source sync, outcome verification, retraining and prediction review.{% endblock %}
+{% block page_key %}admin{% endblock %}
+{% block surface %}watch{% endblock %}
+{% block theme_color %}#061719{% endblock %}
+
+{% block content %}
+<header class="page-head page-head--grid">
+  <div class="wrap page-head-grid">
+    <div>
+      <p class="eyebrow"><span class="dot"></span> Operations / restricted</p>
+      <h1>Admin Dashboard</h1>
+      <p class="lede">Signed in as {{ session.get('admin_user', 'admin') }}. Sync the feeds, verify pending outcomes, retrain on verified feedback, or review and label a stored prediction.</p>
+    </div>
+    <div class="page-head-side">
+      <span class="status-pill"><span class="dot"></span>Session active</span>
+      <a class="btn btn--ghost btn--sm" href="{{ url_for('admin_logout') }}">Log out</a>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+  <div class="wrap stack" style="--stack-gap: 20px;">
+    <div class="stat-strip stat-strip--7">
+      <div class="stat">
+        <span class="stat-label">Predictions</span>
+        <span class="stat-value">{{ stats.total }}</span>
+        <span class="stat-note">Stored scores</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">High-risk</span>
+        <span class="stat-value">{{ stats.high }}</span>
+        <span class="stat-note">Flagged by the model</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Verified</span>
+        <span class="stat-value">{{ stats.verified }}</span>
+        <span class="stat-note">Outcome recorded</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Pending</span>
+        <span class="stat-value">{{ stats.pending }}</span>
+        <span class="stat-note">Awaiting verification</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">False alarms</span>
+        <span class="stat-value">{{ stats.fp }}</span>
+        <span class="stat-note">Flagged, no tsunami</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Missed</span>
+        <span class="stat-value">{{ stats.fn }}</span>
+        <span class="stat-note">Tsunami, not flagged</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Awaiting retrain</span>
+        <span class="stat-value">{{ stats.untrained }}</span>
+        <span class="stat-note">Verified feedback queued</span>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">System</span>
+          <span class="panel-meta">Runtime / storage</span>
+        </div>
+        <div class="panel-pad">
+          <dl class="result-meta">
+            <div>
+              <dt>Database</dt>
+              <dd>{{ db_backend }}</dd>
+            </div>
+            <div>
+              <dt>Python</dt>
+              <dd>{{ python_version }}</dd>
+            </div>
+            <div>
+              <dt>Scheduler</dt>
+              <dd>Running / fetch 5 min, verify 30 min, retrain 60 min</dd>
+            </div>
+            <div>
+              <dt>Live feeds</dt>
+              <dd>USGS, EMSC, GDACS, NOAA tsunami.gov</dd>
+            </div>
+            <div>
+              <dt>Model artifact</dt>
+              <dd>
+                {% if artifact %}
+                {{ artifact.version }} / {{ artifact.trained_at|stamp }}
+                {% else %}
+                File only. The first self-training run persists one in the database.
+                {% endif %}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Admin actions</span>
+          <span class="panel-meta">CSRF protected</span>
+        </div>
+        <div class="panel-pad">
+          <p class="panel-note">Sync fetches all sources now. Verify resolves pending predictions. Retrain incorporates verified feedback. Export downloads the full stored table as CSV.</p>
+          <div class="admin-actions">
+            <button class="btn btn--primary btn--sm" type="button" onclick="adminPost('/admin/sync', this)">Sync now</button>
+            <button class="btn btn--ghost btn--sm" type="button" onclick="adminPost('/admin/verify', this)">Verify pending</button>
+            <button class="btn btn--ghost btn--sm" type="button" onclick="adminPost('/admin/retrain', this)">Force retrain</button>
+            <a class="btn btn--ghost btn--sm" href="{{ url_for('admin_export') }}">Export CSV</a>
+          </div>
+          <p class="record-note">Actions run against the live database. Retraining is allowed to fail honestly if there is not enough new verified feedback; the response is shown in the toast.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Data source health</span>
+        <span class="panel-meta">Last scheduler pass</span>
+      </div>
+      <div class="table-wrap table-wrap--wide">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Source</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="num">Events</th>
+              <th scope="col" class="num">Latency</th>
+              <th scope="col">Checked (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for name, s in sources.items() %}
+            <tr>
+              <td><span class="source-name"><span class="dot {{ 'dot--ok' if s.ok else 'dot--danger' }}"></span>{{ name }}</span></td>
+              <td>{% if s.ok %}<span class="pill pill--ok"><span class="dot"></span>OK</span>{% else %}<span class="pill pill--alert"><span class="dot"></span>Error</span>{% endif %}</td>
+              <td class="num">{{ s.count if s.count is defined else '-' }}</td>
+              <td class="source-latency">{{ s.latency_ms }} ms</td>
+              <td class="source-check">{{ s.checked_at|stamp }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="table-empty">Waiting for the first scheduler scan. Feeds: USGS, EMSC, GDACS, NOAA tsunami.gov.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="split split--start">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Model performance / offline</span>
+          <span class="panel-meta">{{ metrics.n_test|comma }} held-out events</span>
+        </div>
+        <div class="panel-pad">
+          <dl class="result-meta">
+            <div>
+              <dt>Accuracy</dt>
+              <dd>{{ (metrics.accuracy * 100)|round(2) }}%</dd>
+            </div>
+            <div>
+              <dt>Precision</dt>
+              <dd>{{ (metrics.precision * 100)|round(2) }}%</dd>
+            </div>
+            <div>
+              <dt>Recall</dt>
+              <dd>{{ (metrics.recall * 100)|round(2) }}%</dd>
+            </div>
+            <div>
+              <dt>F1</dt>
+              <dd>{{ (metrics.f1 * 100)|round(2) }}%</dd>
+            </div>
+            <div>
+              <dt>ROC-AUC</dt>
+              <dd>{{ (metrics.roc_auc * 100)|round(2) }}%</dd>
+            </div>
+            <div>
+              <dt>Threshold</dt>
+              <dd>{{ (metrics.threshold * 100)|round(0)|int }}%</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="panel panel--flush">
+        <div class="panel-head">
+          <span class="panel-title">Model versions</span>
+          <span class="panel-meta">Newest first</span>
+        </div>
+        <div class="version-list">
+          {% for m in model_versions %}
+          <article class="version-item">
+            <div class="version-head">
+              <span class="version-id mono">{{ m.version }}</span>
+              <span class="version-date">{{ m.trained_at|stamp }}</span>
+            </div>
+            <div class="version-facts">
+              <span><strong>{{ m.n_samples|comma }}</strong> samples</span>
+              <span><strong>{% if m.f1 is not none %}{{ (m.f1 * 100)|round(1) }}%{% else %}—{% endif %}</strong> F1</span>
+            </div>
+            {% if m.notes %}<p class="version-notes">{{ m.notes }}</p>{% endif %}
+          </article>
+          {% else %}
+          <div class="empty-state">
+            <strong>No self-trained versions recorded yet.</strong>
+            Retraining adds a version here once verified feedback clears the threshold.
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Prediction review</span>
+        <span class="panel-meta">{{ predictions|length }} stored rows</span>
+      </div>
+      <div class="filter-bar">
+        <label class="sr-only" for="admin-filter">Filter predictions</label>
+        <input class="filter-input" id="admin-filter" type="search" placeholder="Filter by place, source, risk or outcome" data-filter="#admin-table" data-filter-count="#admin-count">
+        <span class="filter-count" id="admin-count"></span>
+      </div>
+      <div class="table-wrap table-wrap--wide table-scroll">
+        <table id="admin-table">
+          <thead>
+            <tr>
+              <th scope="col" class="num">ID</th>
+              <th scope="col">Created (UTC)</th>
+              <th scope="col" class="num">Mag</th>
+              <th scope="col">Place</th>
+              <th scope="col">Source</th>
+              <th scope="col">Prediction</th>
+              <th scope="col" class="num">Prob</th>
+              <th scope="col">Outcome</th>
+              <th scope="col">Retrained</th>
+              <th scope="col">Label</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in predictions %}
+            <tr>
+              <td class="num">{{ p.id }}</td>
+              <td class="cell-nowrap mono">{{ p.created_at|stamp }}</td>
+              <td class="num">{{ p.mag }}</td>
+              <td class="cell-place" title="{{ p.place or 'Unnamed event' }}">{{ p.place or 'Unnamed event' }}</td>
+              <td>{{ p.source or '-' }}</td>
+              <td>{% if p.predicted_label %}<span class="pill pill--alert"><span class="dot"></span>Tsunami</span>{% else %}<span class="pill pill--ok"><span class="dot"></span>No tsunami</span>{% endif %}</td>
+              <td class="num">{{ (p.probability * 100)|round(1) }}%</td>
+              <td>{{ outcome_pill(p.outcome) }}</td>
+              <td>{{ retrained_pill(p.retrained) }}</td>
+              <td>
+                {% if p.outcome is none %}
+                <form class="inline-form" method="post" action="{{ url_for('admin_feedback') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="pred_id" value="{{ p.id }}">
+                  <button class="btn btn--xs btn--danger" type="submit" name="outcome" value="1">Tsunami</button>
+                  <button class="btn btn--xs btn--ok" type="submit" name="outcome" value="0">No</button>
+                </form>
+                {% else %}
+                <span class="muted">Reviewed</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="10" class="table-empty">No stored predictions to review.</td>
+            </tr>
+            {% endfor %}
+            <tr data-filter-empty hidden>
+              <td colspan="10" class="table-empty">No predictions match that filter.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot">
+        <p class="panel-note">Manual labels are written to the same outcome record the verifier uses. A feedback submit redirects back to this page.</p>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Activity log</span>
+        <span class="panel-meta">Admin and scheduler events</span>
+      </div>
+      <div class="log">
+        {% for a in activity %}
+        <div class="log-item">
+          <span class="log-time">{{ a.ts|stamp }}</span>
+          <span class="log-level log-level--{{ a.level|lower }}">{{ a.level }}</span>
+          <span class="log-msg">{{ a.message }}</span>
+        </div>
+        {% else %}
+        <div class="empty-state">
+          <strong>No activity recorded yet.</strong>
+          Scheduler and admin actions appear here.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function adminPost(url, btn) {
+  var original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Working...";
+
+  fetch(url, {method: "POST", headers: {'X-CSRF-Token':'{{ csrf_token() }}'}})
+    .then(function (response) { return response.json(); })
+    .then(function (data) {
+      var message = data.error ? data.error : (data.status === "ok" ? "Action complete." : JSON.stringify(data));
+      if (window.tsToast) {
+        window.tsToast(message, data.error ? "error" : "ok", 7000);
+      }
+      window.setTimeout(function () { window.location.reload(); }, 2400);
+    })
+    .catch(function (error) {
+      if (window.tsToast) window.tsToast("Action failed: " + error, "error", 7000);
+      btn.disabled = false;
+      btn.textContent = original;
+    });
+}
+</script>
+{% endblock %}

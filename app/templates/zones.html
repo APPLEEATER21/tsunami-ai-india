@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Coastal risk zones - TsunamiAI India{% endblock %}
+{% block description %}The eleven Indian coastal zones this model watches, with their centers and radii, and how proximity is used in every score.{% endblock %}
+{% block page_key %}zones{% endblock %}
+
+{% block content %}
+{% set widest = zones|sort(attribute='radius')|last %}
+{% set tightest = zones|sort(attribute='radius')|first %}
+<header class="page-head page-head--grid">
+  <div class="wrap page-head-grid">
+    <div>
+      <p class="eyebrow"><span class="dot"></span> Reference / coastal coverage</p>
+      <h1>Eleven stretches of coast worth naming.</h1>
+      <p class="lede">Risk zones turn a point on the map into a stretch of coast. Every stored prediction is scored against these centers and radii, from Gujarat to the Andaman and Nicobar Islands.</p>
+    </div>
+    <div class="page-head-side">
+      <span class="pill pill--muted"><span class="dot"></span>{{ zones|length }} zones</span>
+      <span class="live-note">Geographic proximity / not evacuation zones</span>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+  <div class="wrap stack" style="--stack-gap: 20px;">
+    <div class="stat-strip stat-strip--3">
+      <div class="stat">
+        <span class="stat-label">Zones watched</span>
+        <span class="stat-value">{{ zones|length }}</span>
+        <span class="stat-note">Mainland and island coasts</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Widest radius</span>
+        <span class="stat-value">{{ widest.radius }}<span class="stat-unit">km</span></span>
+        <span class="stat-note">{{ widest.name }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Tightest radius</span>
+        <span class="stat-value">{{ tightest.radius }}<span class="stat-unit">km</span></span>
+        <span class="stat-note">{{ tightest.name }}</span>
+      </div>
+    </div>
+
+    <div class="zone-grid">
+      {% for z in zones %}
+      <div class="zone-item">
+        <span class="zone-ring" aria-hidden="true"></span>
+        <div>
+          <span class="zone-name">{{ z.name }}</span>
+          <span class="zone-meta">Center {{ z.lat }}, {{ z.lon }} / {{ z.radius }} km radius</span>
+        </div>
+      </div>
+      {% endfor %}
+      <div class="zone-summary">
+        <div>
+          <strong>Zones are circles, not coastlines.</strong>
+          <span>Open the map to see the overlaps, the offshore gaps and the island zones.</span>
+        </div>
+        <a class="link-arrow" href="#zone-map">Jump to the map <span aria-hidden="true">&rarr;</span></a>
+      </div>
+    </div>
+
+    <div class="panel panel--flush" id="zone-map">
+      <div class="panel-head">
+        <span class="panel-title">Coverage map</span>
+        <span class="panel-meta">{{ zones|length }} circles / regional view</span>
+      </div>
+      <div id="map" class="map map--tall" role="region" aria-label="Map of Indian coastal tsunami risk zones"></div>
+      <div class="map-legend">
+        <span class="legend-zone"><i></i>Coastal risk zone</span>
+        <span>Radius is the zone's coastal influence, not a wave height.</span>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">What a zone does</span>
+        </div>
+        <div class="panel-pad">
+          <p class="panel-note">For each prediction, the model measures the epicenter against every zone and keeps the nearest ones. If a score is high and the epicenter is within 1,500 km, the affected zones are listed with their distance.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">What a zone does not do</span>
+        </div>
+        <div class="panel-pad">
+          <p class="panel-note">A zone is not an evacuation boundary or an official hazard map. It is a coarse geographic feature. For local evacuation guidance, use INCOIS, IMD and NDMA products.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="notice notice--info">
+      <strong>Official coastal hazard maps:</strong> <a href="https://www.incois.gov.in/" target="_blank" rel="noopener noreferrer">INCOIS Tsunami Centre</a>, <a href="https://mausam.imd.gov.in/" target="_blank" rel="noopener noreferrer">India Meteorological Department</a> and <a href="https://ndma.gov.in/" target="_blank" rel="noopener noreferrer">NDMA</a>.
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var zones = {{ zones|tojson }};
+
+  window.tsMapReady("map", function (L, el) {
+    var map = L.map(el, { scrollWheelZoom: false }).setView([15, 80], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    zones.forEach(function (zone) {
+      L.circle([zone.lat, zone.lon], {
+        radius: zone.radius * 1000,
+        color: "#2c6f61",
+        weight: 1,
+        opacity: 0.5,
+        fillColor: "#2c6f61",
+        fillOpacity: 0.09
+      }).addTo(map).bindPopup(window.tsMapPopup(
+        zone.name + " - center " + zone.lat + ", " + zone.lon + " - " + zone.radius + " km radius"
+      ));
+    });
+
+    return map;
+  });
+})();
+</script>
+{% endblock %}

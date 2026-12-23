@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% from "_macros.html" import risk_badge %}
+{% block title %}Test an event - TsunamiAI India{% endblock %}
+{% block description %}Score a hypothetical earthquake against the current tsunami model and see the probability, risk level, distance to the Indian coast and affected zones.{% endblock %}
+{% block page_key %}predict{% endblock %}
+{% block surface %}watch{% endblock %}
+{% block theme_color %}#061719{% endblock %}
+
+{% block content %}
+{% set mag = form.get('mag', 7.5) %}
+{% set depth = form.get('depth', 30) %}
+{% set lat = form.get('lat', 3.3) %}
+{% set lon = form.get('lon', 96.0) %}
+{% set month = form.get('month', default_month) %}
+<header class="page-head page-head--grid">
+  <div class="wrap page-head-grid">
+    <div>
+      <p class="eyebrow"><span class="dot"></span> Scenario / manual score</p>
+      <h1>Test an event against the model.</h1>
+      <p class="lede">Enter earthquake parameters and the current production model will score tsunami probability for the Indian coast. This writes a prediction to the same record as live events.</p>
+    </div>
+    <div class="page-head-side">
+      <span class="status-pill"><span class="dot"></span>Current production model</span>
+      <span class="live-note">Every score is written to the public record</span>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+  <div class="wrap stack" style="--stack-gap: 20px;">
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Input parameters</span>
+          <span class="panel-meta">Required / validated</span>
+        </div>
+        <div class="panel-pad">
+          <form class="form" method="post" action="{{ url_for('predict') }}" data-submit-once>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+              <div class="field">
+                <label for="mag">Magnitude (Mw)</label>
+                <input id="mag" type="number" step="0.1" min="0" max="10" name="mag" value="{{ mag }}" required>
+                <span class="hint">Moment magnitude, 0 to 10.</span>
+              </div>
+              <div class="field">
+                <label for="depth">Depth (km)</label>
+                <input id="depth" type="number" step="1" min="0" max="800" name="depth" value="{{ depth }}" required>
+                <span class="hint">Shallow events are more tsunamigenic.</span>
+              </div>
+              <div class="field">
+                <label for="lat">Latitude</label>
+                <input id="lat" type="number" step="0.0001" min="-90" max="90" name="lat" value="{{ lat }}" required>
+                <span class="hint">Decimal degrees, north positive.</span>
+              </div>
+              <div class="field">
+                <label for="lon">Longitude</label>
+                <input id="lon" type="number" step="0.0001" min="-180" max="180" name="lon" value="{{ lon }}" required>
+                <span class="hint">Decimal degrees, east positive.</span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="month">Month</label>
+              <select id="month" name="month">
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}"{% if month|int == m %} selected{% endif %}>{{ "%02d"|format(m) }} - {{ ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1] }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn--primary" type="submit" data-working="Scoring...">Predict tsunami risk</button>
+              <a class="btn btn--ghost" href="{{ url_for('predict') }}">Reset</a>
+            </div>
+            <p class="form-note">Scores are model estimates from stored features. They are not official warnings. In a real event, follow INCOIS, IMD and NDMA.</p>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Quick scenarios</span>
+          <span class="panel-meta">Fill the form / does not submit</span>
+        </div>
+        <div class="panel-pad">
+          <div class="scenario-list">
+            <button class="scenario" type="button" data-scenario data-mag="9.1" data-depth="30" data-lat="3.3" data-lon="95.98">
+              <span class="scenario-text"><strong>2004 Sumatra</strong><small>M9.1 / 30 km / 3.3&deg;N 95.98&deg;E</small></span>
+              <span class="scenario-load">Load</span>
+            </button>
+            <button class="scenario" type="button" data-scenario data-mag="7.7" data-depth="16" data-lat="23.4" data-lon="70.2">
+              <span class="scenario-text"><strong>2001 Bhuj</strong><small>M7.7 / 16 km / inland / 23.4&deg;N 70.2&deg;E</small></span>
+              <span class="scenario-load">Load</span>
+            </button>
+            <button class="scenario" type="button" data-scenario data-mag="6.5" data-depth="15" data-lat="13.0" data-lon="80.3">
+              <span class="scenario-text"><strong>Chennai offshore</strong><small>M6.5 / 15 km / 13.0&deg;N 80.3&deg;E</small></span>
+              <span class="scenario-load">Load</span>
+            </button>
+            <button class="scenario" type="button" data-scenario data-mag="8.1" data-depth="20" data-lat="24.5" data-lon="63.0">
+              <span class="scenario-text"><strong>1945 Makran</strong><small>M8.1 / 20 km / 24.5&deg;N 63.0&deg;E</small></span>
+              <span class="scenario-load">Load</span>
+            </button>
+          </div>
+          <p class="record-note">Scenarios are reference points, not predictions. The model scores every one against the same coast features.</p>
+          <div class="scenario-guide">
+            <p><strong>Probability</strong> is the calibrated model output for this event, not a wave height.</p>
+            <p><strong>Risk level</strong> maps that probability to LOW, MODERATE, HIGH or CRITICAL bands.</p>
+            <p><strong>Affected zones</strong> appear only when the score is at least 30% and the epicenter is within 1,500 km.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% if result %}
+      {% if result.error %}
+      <div class="result result--error">
+        <div class="result-inner">
+          <p class="result-kicker">Prediction failed</p>
+          <h2 class="result-title">That input could not be scored.</h2>
+          <p class="form-error" role="alert"><strong>Error:</strong> {{ result.error }}</p>
+          <p class="form-note">Check that magnitude, depth, latitude and longitude are inside their allowed ranges, then try again.</p>
+        </div>
+      </div>
+      {% else %}
+      {% set probability = result.probability * 100 %}
+      {% set threshold = result.threshold * 100 %}
+      <div class="result {% if result.label %}result--alert{% endif %}">
+        <div class="result-inner">
+          <div class="result-head">
+            <div>
+              <p class="result-kicker">Model output / this event</p>
+              <h2 class="result-title">{{ result.prediction }}</h2>
+              <div class="zone-tags">
+                {{ risk_badge(result.risk_level) }}
+                <span class="pill">{{ 'Offshore' if result.offshore else 'On land' }}</span>
+                <span class="pill">{{ result.region }}</span>
+              </div>
+            </div>
+            <div class="result-prob">{{ probability|round(1) }}<small>%</small></div>
+          </div>
+
+          <div class="meter" style="--p: {{ probability|round(1) }}%; --t: {{ threshold|round(1) }}%;" role="img" aria-label="Tsunami probability {{ probability|round(1) }} percent; decision threshold {{ threshold|round(0)|int }} percent">
+            <span class="meter-fill"></span>
+            <span class="meter-tick"></span>
+          </div>
+          <div class="meter-labels" style="--t: {{ threshold|round(1) }}%;">
+            <span>0</span>
+            <span class="is-threshold">threshold {{ threshold|round(0)|int }}%</span>
+            <span>100</span>
+          </div>
+
+          <dl class="result-meta">
+            <div>
+              <dt>Distance to coast</dt>
+              <dd>{{ result.coast_km }} km</dd>
+            </div>
+            <div>
+              <dt>Nearest historical tsunami</dt>
+              <dd>{{ result.nearest_hist_tsunami_km }} km</dd>
+            </div>
+            <div>
+              <dt>Decision threshold</dt>
+              <dd>{{ threshold|round(0)|int }}%</dd>
+            </div>
+          </dl>
+
+          {% if result.affected_zones %}
+          <div class="result-zones">
+            <p class="result-kicker">Potentially affected coastal zones</p>
+            <div class="zone-tags">
+              {% for z in result.affected_zones %}
+              <span class="pill pill--alert"><span class="dot"></span>{{ z.zone }} / {{ z.distance_km }} km</span>
+              {% endfor %}
+            </div>
+            <p class="record-note">Proximity to a zone is a model feature, not an evacuation instruction. Use official INCOIS and NDMA guidance.</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    {% endif %}
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Risk zones and epicenter</span>
+        <span class="panel-meta">{% if result and not result.error %}Epicenter plotted{% else %}{{ zones|length }} coastal zones{% endif %}</span>
+      </div>
+      <div id="map" class="map" role="region" aria-label="Map of Indian coastal risk zones{% if result and not result.error %} and the tested epicenter{% endif %}"></div>
+      <div class="map-legend">
+        {% if result and not result.error %}<span class="legend-high"><i></i>Scored epicenter</span>{% endif %}
+        <span class="legend-zone"><i></i>Coastal risk zone</span>
+      </div>
+    </div>
+
+    <div class="notice notice--info">
+      <strong>This is a research score.</strong> For public safety, use the official warning services: <a href="https://www.incois.gov.in/" target="_blank" rel="noopener noreferrer">INCOIS</a>, <a href="https://mausam.imd.gov.in/" target="_blank" rel="noopener noreferrer">IMD</a> and <a href="https://ndma.gov.in/" target="_blank" rel="noopener noreferrer">NDMA</a>.
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var zones = {{ zones|tojson }};
+  var form = document.querySelector('form[action="{{ url_for('predict') }}"]');
+
+  document.querySelectorAll("[data-scenario]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      if (!form) return;
+      form.querySelector('[name="mag"]').value = button.getAttribute("data-mag");
+      form.querySelector('[name="depth"]').value = button.getAttribute("data-depth");
+      form.querySelector('[name="lat"]').value = button.getAttribute("data-lat");
+      form.querySelector('[name="lon"]').value = button.getAttribute("data-lon");
+      form.querySelector('[name="mag"]').focus();
+      if (window.tsToast) window.tsToast("Scenario loaded. Run the prediction when ready.");
+    });
+  });
+
+  window.tsMapReady("map", function (L, el) {
+    var map = L.map(el, { scrollWheelZoom: false }).setView([15, 82], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    zones.forEach(function (zone) {
+      L.circle([zone.lat, zone.lon], {
+        radius: zone.radius * 1000,
+        color: "#77c9b1",
+        weight: 1,
+        opacity: 0.4,
+        fillColor: "#77c9b1",
+        fillOpacity: 0.06
+      }).addTo(map).bindPopup(window.tsMapPopup(zone.name + " - " + zone.radius + " km radius"));
+    });
+
+    {% if result and not result.error %}
+    var focus = [{{ form.get('lat', 3.3) }}, {{ form.get('lon', 96.0) }}];
+    L.circleMarker(focus, {
+      radius: 9,
+      color: "{{ '#ff6b3d' if result.label else '#77c9b1' }}",
+      weight: 2,
+      fillColor: "{{ '#ff6b3d' if result.label else '#77c9b1' }}",
+      fillOpacity: 0.85
+    }).addTo(map).bindPopup(window.tsMapPopup("Tested epicenter - M{{ form.get('mag', 7.5) }}"));
+    map.setView(focus, 5);
+    {% endif %}
+
+    return map;
+  });
+})();
+</script>
+{% endblock %}

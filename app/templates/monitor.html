@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% from "_macros.html" import risk_badge, outcome_pill, retrained_pill %}
+{% block title %}Monitor - TsunamiAI India{% endblock %}
+{% block description %}Source health, live scored events, stored predictions and the self-training log for TsunamiAI India.{% endblock %}
+{% block page_key %}monitor{% endblock %}
+{% block surface %}watch{% endblock %}
+{% block theme_color %}#061719{% endblock %}
+
+{% block content %}
+<header class="page-head page-head--grid">
+  <div class="wrap page-head-grid">
+    <div>
+      <p class="eyebrow"><span class="dot"></span> Operations / watch floor</p>
+      <h1>The watch floor.</h1>
+      <p class="lede">Four feeds every five minutes, predictions verified every thirty, and an hourly retrain on verified feedback. Everything below is a stored record, not a demo.</p>
+    </div>
+    <div class="page-head-side" data-auto-refresh="60">
+      <span class="status-pill"><span class="dot"></span>{% if error %}Feed error{% else %}Scheduler live{% endif %}</span>
+      <span class="live-note">Refresh in <b data-refresh-label>1:00</b> &middot; {% if live_age is not none %}synced {{ live_age|ago }}{% else %}awaiting first scan{% endif %}</span>
+      <button class="btn btn--ghost btn--xs" type="button" data-refresh-now>Refresh now</button>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+  <div class="wrap stack" style="--stack-gap: 20px;">
+    {% if error %}
+    <div class="notice notice--error" role="alert">
+      <strong>Live feed error.</strong> {{ error }} Stored predictions and activity remain available.
+    </div>
+    {% endif %}
+
+    <div class="stat-strip stat-strip--5">
+      <div class="stat">
+        <span class="stat-label">Total predictions</span>
+        <span class="stat-value">{{ stats.total }}</span>
+        <span class="stat-note">Every stored score</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">High-risk flagged</span>
+        <span class="stat-value">{{ stats.high }}</span>
+        <span class="stat-note">At or above the decision threshold</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Verified</span>
+        <span class="stat-value">{{ stats.verified }}</span>
+        <span class="stat-note">Outcome known and recorded</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Pending</span>
+        <span class="stat-value">{{ stats.pending }}</span>
+        <span class="stat-note">Awaiting the 24-hour check</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Awaiting retrain</span>
+        <span class="stat-value">{{ stats.untrained }}</span>
+        <span class="stat-note">Verified, not yet trained on</span>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="panel panel--flush map-panel">
+        <div class="panel-head">
+          <span class="panel-title">Live event map</span>
+          <span class="panel-meta">{{ events|length }} scored observations</span>
+        </div>
+        <div id="map" class="map" role="region" aria-label="Map of live scored earthquakes and Indian coastal risk zones"></div>
+        <div class="map-legend">
+          <span class="legend-high"><i></i>Flagged tsunami risk</span>
+          <span class="legend-low"><i></i>Below threshold</span>
+          <span class="legend-zone"><i></i>Coastal risk zone</span>
+        </div>
+      </div>
+
+      <div class="panel panel--flush event-rail">
+        <div class="panel-head">
+          <span class="panel-title">Activity log</span>
+          <span class="panel-meta">Last {{ activity[:6]|length }} entries</span>
+        </div>
+        <div class="log log--plain">
+          {% for a in activity[:6] %}
+          <div class="log-item">
+            <span class="log-time">{{ a.ts|stamp }}</span>
+            <span class="log-level log-level--{{ a.level|lower }}">{{ a.level }}</span>
+            <span class="log-msg">{{ a.message }}</span>
+          </div>
+          {% else %}
+          <div class="empty-state">
+            <strong>No activity yet.</strong>
+            The scheduler writes its first entry after the first fetch.
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Data source health</span>
+        <span class="panel-meta">Independent feeds / merged upstream</span>
+      </div>
+      <div class="table-wrap table-wrap--wide">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Source</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="num">Events</th>
+              <th scope="col" class="num">Latency</th>
+              <th scope="col">Last check (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for name, s in sources.items() %}
+            <tr>
+              <td><span class="source-name"><span class="dot {{ 'dot--ok' if s.ok else 'dot--danger' }}"></span>{{ name }}</span></td>
+              <td>{% if s.ok %}<span class="pill pill--ok"><span class="dot"></span>OK</span>{% else %}<span class="pill pill--alert"><span class="dot"></span>Error</span>{% endif %}</td>
+              <td class="num">{{ s.count if s.count is defined else '-' }}</td>
+              <td class="source-latency">{{ s.latency_ms }} ms</td>
+              <td class="source-check">{{ s.checked_at|stamp }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="table-empty">Waiting for the first scheduler scan. The four feeds are USGS, EMSC, GDACS and NOAA tsunami.gov.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot">
+        <p class="panel-note">A source row is healthy when the last request returned events. Latency is the fetch time measured on this server.</p>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Live events / scored</span>
+        <span class="panel-meta">Fused feed / last 30 days / M&ge;4.0</span>
+      </div>
+      <div class="filter-bar">
+        <label class="sr-only" for="live-filter">Filter live events</label>
+        <input class="filter-input" id="live-filter" type="search" placeholder="Filter by place or risk" data-filter="#live-table" data-filter-count="#live-count">
+        <span class="filter-count" id="live-count"></span>
+      </div>
+      <div class="table-wrap table-wrap--wide table-scroll">
+        <table id="live-table">
+          <thead>
+            <tr>
+              <th scope="col" class="num">Mag</th>
+              <th scope="col" class="num">Depth</th>
+              <th scope="col">Place</th>
+              <th scope="col">Risk</th>
+              <th scope="col" class="num">Prob</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in events %}
+            <tr>
+              <td class="num">{{ e.mag }}</td>
+              <td class="num">{{ e.depth_km }} km</td>
+              <td class="cell-place" title="{{ e.place or 'Unnamed event' }}">{{ e.place or 'Unnamed event' }}</td>
+              <td>{% if e.risk %}{{ risk_badge(e.risk.risk_level) }}{% else %}<span class="pill pill--muted">Unscored</span>{% endif %}</td>
+              <td class="num">{% if e.risk %}{{ (e.risk.probability * 100)|round(1) }}%{% else %}-{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="table-empty">No live events cached yet.</td>
+            </tr>
+            {% endfor %}
+            <tr data-filter-empty hidden>
+              <td colspan="5" class="table-empty">No events match that filter.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Recent predictions / stored</span>
+        <span class="panel-meta">Newest first / {{ predictions|length }} rows</span>
+      </div>
+      <div class="filter-bar">
+        <label class="sr-only" for="prediction-filter">Filter stored predictions</label>
+        <input class="filter-input" id="prediction-filter" type="search" placeholder="Filter by place, risk or outcome" data-filter="#prediction-table" data-filter-count="#prediction-count">
+        <span class="filter-count" id="prediction-count"></span>
+      </div>
+      <div class="table-wrap table-wrap--wide table-scroll">
+        <table id="prediction-table">
+          <thead>
+            <tr>
+              <th scope="col">Created (UTC)</th>
+              <th scope="col" class="num">Mag</th>
+              <th scope="col">Place</th>
+              <th scope="col">Risk</th>
+              <th scope="col" class="num">Prob</th>
+              <th scope="col">Outcome</th>
+              <th scope="col">Retrained</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in predictions %}
+            <tr>
+              <td class="cell-nowrap mono">{{ p.created_at|stamp }}</td>
+              <td class="num">{{ p.mag }}</td>
+              <td class="cell-place" title="{{ p.place or 'Unnamed event' }}">{{ p.place or 'Unnamed event' }}</td>
+              <td>{% if p.risk_level %}{{ risk_badge(p.risk_level) }}{% else %}-{% endif %}</td>
+              <td class="num">{{ (p.probability * 100)|round(1) }}%</td>
+              <td>{{ outcome_pill(p.outcome) }}</td>
+              <td>{{ retrained_pill(p.retrained) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="7" class="table-empty">No stored predictions yet.</td>
+            </tr>
+            {% endfor %}
+            <tr data-filter-empty hidden>
+              <td colspan="7" class="table-empty">No predictions match that filter.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot">
+        <p class="panel-note">Outcomes are verified after 24 hours, or manually in the admin dashboard. Retrained marks whether the model has already learned from the verified row.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var events = {{ events|tojson }};
+  var zones = {{ zones|tojson }};
+
+  window.tsMapReady("map", function (L, el) {
+    var map = L.map(el, { scrollWheelZoom: false }).setView([15, 82], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    zones.forEach(function (zone) {
+      L.circle([zone.lat, zone.lon], {
+        radius: zone.radius * 1000,
+        color: "#77c9b1",
+        weight: 1,
+        opacity: 0.38,
+        fillColor: "#77c9b1",
+        fillOpacity: 0.05
+      }).addTo(map).bindPopup(window.tsMapPopup(zone.name));
+    });
+
+    events.forEach(function (event) {
+      var risk = event.risk || {};
+      var color = risk.label ? "#ff6b3d" : "#77c9b1";
+      L.circleMarker([event.lat, event.lon], {
+        radius: 3 + (event.mag || 4),
+        color: color,
+        weight: 1.5,
+        fillColor: color,
+        fillOpacity: 0.65
+      }).addTo(map).bindPopup(window.tsMapPopup(
+        (event.place || "Unknown place") + " - M" + event.mag + " - " + (risk.risk_level || "unscored")
+      ));
+    });
+
+    return map;
+  });
+})();
+</script>
+{% endblock %}

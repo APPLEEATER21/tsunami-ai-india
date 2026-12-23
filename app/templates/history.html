@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Tsunami history - TsunamiAI India{% endblock %}
+{% block description %}Historical tsunamis that reached the Indian coast, with epicenters, magnitudes, recorded deaths in India and affected states.{% endblock %}
+{% block page_key %}history{% endblock %}
+
+{% block content %}
+{% set chronological = events|sort(attribute='date') %}
+{% set deadliest = events|sort(attribute='deaths_india')|last %}
+{% set recent = chronological|last %}
+<header class="page-head page-head--grid">
+  <div class="wrap page-head-grid">
+    <div>
+      <p class="eyebrow"><span class="dot"></span> Reference / historical record</p>
+      <h1>What the coast remembers.</h1>
+      <p class="lede">A compact catalogue of tsunamis that reached India. The dates, epicenters and tolls are reference points for the model's proximity features, not a complete global catalogue.</p>
+    </div>
+    <div class="page-head-side">
+      <span class="pill pill--muted"><span class="dot"></span>{{ events|length }} catalogued events</span>
+      <span class="live-note">Historical reference / not live data</span>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+  <div class="wrap stack" style="--stack-gap: 20px;">
+    <div class="stat-strip stat-strip--4">
+      <div class="stat">
+        <span class="stat-label">Events catalogued</span>
+        <span class="stat-value">{{ events|length }}</span>
+        <span class="stat-note">Reaching or affecting India</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Deadliest toll</span>
+        <span class="stat-value">{{ deadliest.deaths_india|comma }}</span>
+        <span class="stat-note">{{ deadliest.name }} / {{ deadliest.date|datefmt }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Most recent</span>
+        <span class="stat-value stat-value--sm">{{ recent.date|datefmt }}</span>
+        <span class="stat-note">{{ recent.name }} / M{{ recent.mag }}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Coastal zones watched</span>
+        <span class="stat-value">{{ zones|length }}</span>
+        <span class="stat-note">Used for proximity scoring</span>
+      </div>
+    </div>
+
+    <div class="notice notice--info">
+      <strong>Deaths are recorded for India only.</strong> Regional and global tolls were much higher. Dates before instrumental records are approximate; treat this table as a reference, not an authoritative disaster database.
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Catalogue</span>
+        <span class="panel-meta">Oldest to newest / {{ events|length }} rows</span>
+      </div>
+      <div class="filter-bar">
+        <label class="sr-only" for="history-filter">Filter historical events</label>
+        <input class="filter-input" id="history-filter" type="search" placeholder="Filter by name, state or date" data-filter="#history-table" data-filter-count="#history-count">
+        <span class="filter-count" id="history-count"></span>
+      </div>
+      <div class="table-wrap table-wrap--wide">
+        <table id="history-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Name</th>
+              <th scope="col" class="num">Mag</th>
+              <th scope="col">Epicenter</th>
+              <th scope="col" class="num">Deaths in India</th>
+              <th scope="col">Affected states</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in chronological %}
+            <tr>
+              <td class="cell-nowrap mono">{{ e.date|datefmt }}</td>
+              <td><strong>{{ e.name }}</strong></td>
+              <td class="num">{{ e.mag }}</td>
+              <td class="cell-nowrap mono">{{ e.lat }}, {{ e.lon }}</td>
+              <td class="num">{{ e.deaths_india|comma }}</td>
+              <td class="cell-place">{{ e.states|join(', ') }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6" class="table-empty">No historical events are configured.</td>
+            </tr>
+            {% endfor %}
+            <tr data-filter-empty hidden>
+              <td colspan="6" class="table-empty">No events match that filter.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot">
+        <p class="panel-note">Source: compiled historical tsunami records used as model reference features. For official hazard maps, consult INCOIS and NDMA.</p>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Epicenters</span>
+        <span class="panel-meta">Historical events / regional</span>
+      </div>
+      <div id="map" class="map" role="region" aria-label="Map of historical tsunami epicenters affecting India"></div>
+      <div class="map-legend">
+        <span class="legend-high"><i></i>Historical tsunami epicenter</span>
+        <span class="legend-zone"><i></i>Coastal risk zone</span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var events = {{ events|tojson }};
+  var zones = {{ zones|tojson }};
+
+  window.tsMapReady("map", function (L, el) {
+    var map = L.map(el, { scrollWheelZoom: false }).setView([12, 85], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    zones.forEach(function (zone) {
+      L.circle([zone.lat, zone.lon], {
+        radius: zone.radius * 1000,
+        color: "#2c6f61",
+        weight: 1,
+        opacity: 0.28,
+        fillColor: "#2c6f61",
+        fillOpacity: 0.04
+      }).addTo(map);
+    });
+
+    events.forEach(function (event) {
+      L.circleMarker([event.lat, event.lon], {
+        radius: 6 + Math.max(0, event.mag - 7),
+        color: "#a53026",
+        weight: 1.5,
+        fillColor: "#c2451f",
+        fillOpacity: 0.72
+      }).addTo(map).bindPopup(window.tsMapPopup(
+        event.name + " (" + event.date + ") - M" + event.mag + " - " + event.deaths_india + " deaths in India"
+      ));
+    });
+
+    return map;
+  });
+})();
+</script>
+{% endblock %}

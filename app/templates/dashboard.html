@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% from "_macros.html" import risk_badge %}
+{% block title %}Live map - TsunamiAI India{% endblock %}
+{% block description %}A live, deduplicated map of recent Indian Ocean earthquakes, each scored against the Indian coastline by the current tsunami model.{% endblock %}
+{% block page_key %}dashboard{% endblock %}
+{% block surface %}watch{% endblock %}
+{% block theme_color %}#061719{% endblock %}
+
+{% block content %}
+{% set ns = namespace(flagged=0, maxp=0, scored=0) %}
+{% for e in events %}
+  {% if e.risk %}
+    {% set ns.scored = ns.scored + 1 %}
+    {% if e.risk.label %}{% set ns.flagged = ns.flagged + 1 %}{% endif %}
+    {% if e.risk.probability > ns.maxp %}{% set ns.maxp = e.risk.probability %}{% endif %}
+  {% endif %}
+{% endfor %}
+
+<header class="page-head page-head--grid">
+  <div class="wrap page-head-grid">
+    <div>
+      <p class="eyebrow"><span class="dot"></span> Live map / fused feed</p>
+      <h1>The Indian Ocean, scored as it moves.</h1>
+      <p class="lede">USGS, EMSC, GDACS and NOAA observations from the last 30 days, deduplicated and scored once against the Indian coast. Auto-refreshes every two minutes.</p>
+    </div>
+    <div class="page-head-side" data-auto-refresh="120">
+      <span class="status-pill"><span class="dot"></span>{% if error %}Feed degraded{% else %}Watch active{% endif %}</span>
+      <span class="live-note">Refresh in <b data-refresh-label>2:00</b> &middot; {% if live_age is not none %}synced {{ live_age|ago }}{% else %}awaiting sync{% endif %}</span>
+      <button class="btn btn--ghost btn--xs" type="button" data-refresh-now>Refresh now</button>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+  <div class="wrap stack" style="--stack-gap: 20px;">
+    {% if error %}
+    <div class="notice notice--error" role="alert">
+      <strong>Live feed error.</strong> {{ error }} The stored tables below still hold the last successful scores.
+    </div>
+    {% endif %}
+
+    <div class="stat-strip stat-strip--4">
+      <div class="stat">
+        <span class="stat-label">Events in feed</span>
+        <span class="stat-value">{{ events|length }}</span>
+        <span class="stat-note">{{ ns.scored }} scored by the model</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Flagged by model</span>
+        <span class="stat-value">{{ ns.flagged }}</span>
+        <span class="stat-note">Above the current decision threshold</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Highest probability</span>
+        <span class="stat-value">{{ (ns.maxp * 100)|round(1) }}<span class="stat-unit">%</span></span>
+        <span class="stat-note">Across the current cached feed</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Last source sync</span>
+        <span class="stat-value stat-value--sm">{% if live_age is not none %}{{ live_age|ago }}{% else %}Pending{% endif %}</span>
+        <span class="stat-note">Scheduler cadence: five minutes</span>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Regional risk map</span>
+        <span class="panel-meta">{{ events|length }} events / {{ zones|length }} zones</span>
+      </div>
+      <div id="map" class="map map--tall" role="region" aria-label="Map of recent Indian Ocean earthquakes and Indian coastal risk zones"></div>
+      <div class="map-legend">
+        <span class="legend-high"><i></i>Flagged tsunami risk</span>
+        <span class="legend-low"><i></i>Below threshold</span>
+        <span class="legend-zone"><i></i>Coastal risk zone</span>
+        <span>Scroll to zoom is disabled; use the map controls.</span>
+      </div>
+    </div>
+
+    <div class="panel panel--flush">
+      <div class="panel-head">
+        <span class="panel-title">Scored events</span>
+        <span class="panel-meta">Newest first / M&ge;4.0</span>
+      </div>
+      <div class="filter-bar">
+        <label class="sr-only" for="event-filter">Filter scored events</label>
+        <input class="filter-input" id="event-filter" type="search" placeholder="Filter by place, region or risk" data-filter="#event-table" data-filter-count="#event-count">
+        <span class="filter-count" id="event-count"></span>
+      </div>
+      <div class="table-wrap table-wrap--wide table-scroll">
+        <table id="event-table">
+          <thead>
+            <tr>
+              <th scope="col">Time (UTC)</th>
+              <th scope="col" class="num">Mag</th>
+              <th scope="col" class="num">Depth</th>
+              <th scope="col">Place</th>
+              <th scope="col">Region</th>
+              <th scope="col">Risk</th>
+              <th scope="col" class="num">Prob</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in events %}
+            <tr>
+              <td class="cell-nowrap mono">{{ e.time_ms|epoch }}</td>
+              <td class="num">{{ e.mag }}</td>
+              <td class="num">{{ e.depth_km }} km</td>
+              <td class="cell-place" title="{{ e.place or 'Unnamed event' }}">{{ e.place or 'Unnamed event' }}</td>
+              <td>{{ e.risk.region if e.risk else '-' }}</td>
+              <td>{% if e.risk %}{{ risk_badge(e.risk.risk_level) }}{% else %}<span class="pill pill--muted">Unscored</span>{% endif %}</td>
+              <td class="num">{% if e.risk %}{{ (e.risk.probability * 100)|round(1) }}%{% else %}-{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="7" class="table-empty">No events in the cache yet. The scheduler will fill this table on its next pass.</td>
+            </tr>
+            {% endfor %}
+            <tr data-filter-empty hidden>
+              <td colspan="7" class="table-empty">No events match that filter.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot">
+        <p class="panel-note">A score is a model estimate, not an official warning. Follow INCOIS, IMD and NDMA for evacuation decisions.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(function () {
+  var events = {{ events|tojson }};
+  var zones = {{ zones|tojson }};
+
+  window.tsMapReady("map", function (L, el) {
+    var map = L.map(el, { scrollWheelZoom: false }).setView([15, 82], 4);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    zones.forEach(function (zone) {
+      L.circle([zone.lat, zone.lon], {
+        radius: zone.radius * 1000,
+        color: "#77c9b1",
+        weight: 1,
+        opacity: 0.42,
+        fillColor: "#77c9b1",
+        fillOpacity: 0.05
+      }).addTo(map).bindPopup(window.tsMapPopup(zone.name + " - " + zone.radius + " km radius"));
+    });
+
+    events.forEach(function (event) {
+      var risk = event.risk || {};
+      var color = risk.label ? "#ff6b3d" : "#77c9b1";
+      L.circleMarker([event.lat, event.lon], {
+        radius: 3 + (event.mag || 4),
+        color: color,
+        weight: 1.5,
+        fillColor: color,
+        fillOpacity: 0.65
+      }).addTo(map).bindPopup(window.tsMapPopup(
+        (event.place || "Unknown place") + " - M" + event.mag + " - " + (risk.risk_level || "unscored")
+      ));
+    });
+
+    return map;
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,134 @@
+{% macro nav_link(endpoint, label) -%}
+<a class="nav-link{% if request.endpoint == endpoint %} is-active{% endif %}" href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}TsunamiAI India{% endblock %}</title>
+<meta name="description" content="{% block description %}India-focused tsunami early warning: four live seismic feeds, a calibrated model, and a public record of every prediction, false alarm, and retrain.{% endblock %}">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="{% block theme_color %}#e9efe9{% endblock %}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TsunamiAI India">
+<meta property="og:title" content="{% block og_title %}TsunamiAI India{% endblock %}">
+<meta property="og:description" content="{% block og_description %}Live seismic monitoring and calibrated tsunami risk prediction for the Indian coastline.{% endblock %}">
+<meta name="twitter:card" content="summary">
+<script>document.documentElement.classList.add("m-enter");</script>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+<link rel="preload" href="{{ url_for('static', filename='fonts/archivo-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ url_for('static', filename='fonts/spline-sans-mono-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body class="page page--{% block page_key %}home{% endblock %}" data-surface="{% block surface %}paper{% endblock %}">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="TsunamiAI India home">
+      <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <circle cx="18" cy="18" r="15" stroke="currentColor" stroke-opacity=".26" stroke-width="1.4"/>
+        <circle cx="18" cy="18" r="9.5" stroke="currentColor" stroke-opacity=".5" stroke-width="1.4"/>
+        <path d="M4 21c4.5 0 4.5-5 9-5s4.5 5 9 5 4.5-5 9-5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+        <circle class="brand-dot" cx="18" cy="18" r="2.5"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">TsunamiAI</span>
+        <span class="brand-sub">India Watch</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      {{ nav_link('dashboard', 'Live map') }}
+      {{ nav_link('monitor', 'Monitor') }}
+      {{ nav_link('predict', 'Predict') }}
+      {{ nav_link('performance', 'Performance') }}
+      {{ nav_link('history', 'History') }}
+      {{ nav_link('zones', 'Risk zones') }}
+      {{ nav_link('about', 'About') }}
+    </nav>
+
+    <div class="header-actions">
+      {% if is_admin %}
+      <a class="header-admin" href="{{ url_for('admin') }}">Admin</a>
+      {% else %}
+      <a class="header-admin" href="{{ url_for('admin_login') }}">Admin</a>
+      {% endif %}
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="{{ url_for('index') }}" aria-label="TsunamiAI India home">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <circle cx="18" cy="18" r="15" stroke="currentColor" stroke-opacity=".26" stroke-width="1.4"/>
+          <circle cx="18" cy="18" r="9.5" stroke="currentColor" stroke-opacity=".5" stroke-width="1.4"/>
+          <path d="M4 21c4.5 0 4.5-5 9-5s4.5 5 9 5 4.5-5 9-5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+          <circle class="brand-dot" cx="18" cy="18" r="2.5" fill="#ff6b3d"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand-name">TsunamiAI</span>
+          <span class="brand-sub">India Watch</span>
+        </span>
+      </a>
+      <p class="footer-brand-copy">A self-improving research prototype that fuses four seismic feeds, scores tsunami risk for the Indian coast, and publishes its own mistakes.</p>
+      <span class="footer-note">Not an official warning system</span>
+    </div>
+
+    <nav class="footer-col" aria-labelledby="footer-monitor">
+      <h3 class="footer-title" id="footer-monitor">Monitor</h3>
+      <ul>
+        <li><a href="{{ url_for('dashboard') }}">Live map</a></li>
+        <li><a href="{{ url_for('monitor') }}">Real-time monitor</a></li>
+        <li><a href="{{ url_for('performance') }}">Prediction record</a></li>
+        <li><a href="{{ url_for('predict') }}">Test an event</a></li>
+      </ul>
+    </nav>
+
+    <nav class="footer-col" aria-labelledby="footer-reference">
+      <h3 class="footer-title" id="footer-reference">Reference</h3>
+      <ul>
+        <li><a href="{{ url_for('history') }}">Tsunami history</a></li>
+        <li><a href="{{ url_for('zones') }}">Risk zones</a></li>
+        <li><a href="{{ url_for('about') }}">About the model</a></li>
+        <li><a href="{{ url_for('admin_login') }}">Admin access</a></li>
+      </ul>
+    </nav>
+
+    <div class="footer-col">
+      <h3 class="footer-title">Official warnings</h3>
+      <ul>
+        <li><a href="https://www.incois.gov.in/" target="_blank" rel="noopener noreferrer">INCOIS Tsunami Centre</a></li>
+        <li><a href="https://mausam.imd.gov.in/" target="_blank" rel="noopener noreferrer">India Meteorological Department</a></li>
+        <li><a href="https://ndma.gov.in/" target="_blank" rel="noopener noreferrer">National Disaster Management Authority</a></li>
+      </ul>
+      <p class="footer-sources">Live data: USGS &middot; EMSC &middot; GDACS &middot; NOAA tsunami.gov</p>
+    </div>
+  </div>
+  <div class="wrap footer-base">
+    <span>TsunamiAI India &middot; 2026</span>
+    <span>Flask &middot; Leaflet &middot; OpenStreetMap</span>
+    <span>Type: Archivo / Spline Sans Mono</span>
+  </div>
+</footer>
+
+<div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "algorithm": "voting",
+  "calibrated": true,
+  "accuracy": 0.9760538787727613,
+  "precision": 0.9270833333333334,
+  "recall": 0.6846153846153846,
+  "f1": 0.7876106194690266,
+  "roc_auc": 0.858488930381435,
+  "threshold": 0.2,
+  "n_train": 18707,
+  "n_calibration": 4010,
+  "n_test": 4009
+}

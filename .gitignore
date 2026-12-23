@@ -1,0 +1,13 @@
+.env
+__pycache__/
+*.pyc
+data/tsunami_feedback.db
+data/*.db
+bandit_report.txt
+optimize_out.txt
+train_out.txt
+.pytest_cache/
+*.log
+.taste-skill/
+.impeccable*.json
+backend_files.zip

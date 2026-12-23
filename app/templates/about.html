@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "_macros.html" import metric_row %}
+{% block title %}About the model - TsunamiAI India{% endblock %}
+{% block description %}How the TsunamiAI India ensemble works, what it is trained on, how it performs on held-out data, where it fails, and why it is not an official warning service.{% endblock %}
+{% block page_key %}about{% endblock %}
+
+{% block content %}
+<header class="page-head page-head--grid">
+  <div class="wrap page-head-grid">
+    <div>
+      <p class="eyebrow"><span class="dot"></span> About / method and limits</p>
+      <h1>How it works, and what it is not.</h1>
+      <p class="lede">A calibrated ensemble, four live seismic feeds, and a public record of verified outcomes. The limits are part of the design, so they are documented here beside the metrics.</p>
+    </div>
+    <div class="page-head-side">
+      <span class="pill pill--ok"><span class="dot"></span>Research prototype</span>
+      <span class="live-note">Not an official warning service</span>
+    </div>
+  </div>
+</header>
+
+<div class="page-body">
+  <div class="wrap reference-grid">
+    <aside class="reference-aside">
+      <p class="eyebrow"><span class="dot"></span> Read this first</p>
+      <h2>A research prototype with a public memory.</h2>
+      <p>TsunamiAI India scores earthquakes for tsunami risk along the Indian coast. It is built to be inspected: the model, the inputs, the evaluation and the mistakes are all on the site.</p>
+      <div class="callout">
+        <strong>Not an official warning service.</strong>
+        <p>Nothing here replaces INCOIS, IMD or NDMA. If you are near the coast and feel a strong or long earthquake, move inland or to high ground and follow official instructions.</p>
+      </div>
+      <a class="link-arrow" href="{{ url_for('performance') }}">See the live record <span aria-hidden="true">&rarr;</span></a>
+    </aside>
+
+    <div class="reference-body">
+      <section class="panel reference-section">
+        <h2 class="panel-title">The model</h2>
+        <div class="flow">
+          <p>A soft-voting ensemble combines Random Forest, Histogram Gradient Boosting and Logistic Regression. The production bundle is calibrated{% if metrics.calibrated %} and the decision threshold is tuned for the held-out set{% endif %}.</p>
+          <p>Inputs are magnitude, depth, latitude, longitude, distance to the Indian coast, an offshore flag, proximity to historical tsunami epicenters, month, seismic energy and a depth category. Categorical region and source context are encoded alongside the numeric features.</p>
+        </div>
+        <dl class="result-meta">
+          <div>
+            <dt>Algorithm</dt>
+            <dd>{{ metrics.algorithm }}</dd>
+          </div>
+          <div>
+            <dt>Calibrated</dt>
+            <dd>{{ 'Yes' if metrics.calibrated else 'No' }}</dd>
+          </div>
+          <div>
+            <dt>Region</dt>
+            <dd>{{ region.name }}</dd>
+          </div>
+          <div>
+            <dt>Bounding box</dt>
+            <dd class="mono">{{ region.min_lat }} to {{ region.max_lat }} lat / {{ region.min_lon }} to {{ region.max_lon }} lon</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="panel reference-section">
+        <h2 class="panel-title">Offline evaluation</h2>
+        <div class="metric-list">
+          {{ metric_row('Precision', (metrics.precision * 100)|round(1) ~ '%', (metrics.precision * 100)|round(1)) }}
+          {{ metric_row('Recall', (metrics.recall * 100)|round(1) ~ '%', (metrics.recall * 100)|round(1)) }}
+          {{ metric_row('F1', (metrics.f1 * 100)|round(1) ~ '%', (metrics.f1 * 100)|round(1)) }}
+          {{ metric_row('ROC-AUC', (metrics.roc_auc * 100)|round(1) ~ '%', (metrics.roc_auc * 100)|round(1)) }}
+        </div>
+        <dl class="result-meta">
+          <div>
+            <dt>Accuracy</dt>
+            <dd>{{ (metrics.accuracy * 100)|round(2) }}%</dd>
+          </div>
+          <div>
+            <dt>Threshold</dt>
+            <dd>{{ (metrics.threshold * 100)|round(0)|int }}%</dd>
+          </div>
+          <div>
+            <dt>Training samples</dt>
+            <dd>{{ metrics.n_train|comma }}</dd>
+          </div>
+          <div>
+            <dt>Held-out samples</dt>
+            <dd>{{ metrics.n_test|comma }}</dd>
+          </div>
+        </dl>
+        <p class="record-note">Accuracy is high because negative examples dominate. Recall is the constraint that matters for a warning system, and F1 is the balanced read.</p>
+      </section>
+
+      <section class="panel reference-section">
+        <h2 class="panel-title">Where it fails</h2>
+        <div class="flow">
+          <p>At the current threshold the model catches about {{ (metrics.recall * 100)|round(0)|int }} of every 100 tsunamis in the held-out set. That means it misses the rest. Recall is the number to watch, not accuracy.</p>
+          <p>False alarms are expected and are published in the live record. The model does not simulate wave propagation, inundation, run-up or harbour effects. A high score is a prompt to look at the sea and the official bulletins, not a forecast of wave height.</p>
+          <p>The live feedback sample is small and volatile. With only a handful of verified outcomes, one false alarm can move live precision by tens of points. The offline evaluation is the stable reference; the live matrix is the operational one.</p>
+          <p>The zones are coarse circles. They do not follow the coastline, they do not encode local bathymetry, and they are not evacuation boundaries.</p>
+        </div>
+      </section>
+
+      <section class="panel reference-section">
+        <h2 class="panel-title">Features</h2>
+        {% if metrics.top_features is defined and metrics.top_features %}
+        <div class="metric-list">
+          {% for f in metrics.top_features %}
+          {{ metric_row(f.feature, (f.importance * 100)|round(2) ~ '%', (f.importance * 100)|round(2)) }}
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="flow">
+          <p>Per-feature importance is stored in the offline training report rather than this bundle. The current production model is a calibrated soft-voting ensemble{% if metrics.algorithm %} ({{ metrics.algorithm }}){% endif %}; importance is therefore split across the three base estimators.</p>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="panel reference-section">
+        <h2 class="panel-title">Data sources</h2>
+        <ul class="source-list">
+          <li><b>USGS</b><span>Earthquake Hazards Program: real-time feed and the 2000-2024 history used for training.</span></li>
+          <li><b>EMSC</b><span>Seismic portal: real-time cross-check and historical context.</span></li>
+          <li><b>GDACS</b><span>Earthquake and tsunami alerts, including Orange and Red severity events.</span></li>
+          <li><b>NOAA tsunami.gov</b><span>Warnings, advisories and watches used as an independent tsunami signal.</span></li>
+          <li><b>Historical catalogue</b><span>Tsunami events affecting India, plus subduction-trench proximity features.</span></li>
+        </ul>
+        <p class="record-note">Feeds are public and can be delayed, revised or unavailable. Source health is shown on the monitor page.</p>
+      </section>
+
+      <section class="panel reference-section">
+        <h2 class="panel-title">Official services</h2>
+        <div class="flow">
+          <p>For warnings, advisories and evacuation decisions, use the designated authorities:</p>
+          <p><a href="https://www.incois.gov.in/" target="_blank" rel="noopener noreferrer">INCOIS Tsunami Centre</a> for tsunami bulletins; <a href="https://mausam.imd.gov.in/" target="_blank" rel="noopener noreferrer">India Meteorological Department</a> for weather and seismic information; <a href="https://ndma.gov.in/" target="_blank" rel="noopener noreferrer">NDMA</a> for disaster management guidance.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
